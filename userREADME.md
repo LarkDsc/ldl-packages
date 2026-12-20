@@ -33,23 +33,68 @@ mismo generas (sección 2.0).
 Como `ldl-packages` es privado, Cloudflare necesita permiso para
 clonarlo durante `npm install` en `ldl-picadeditos` y `ldl-hub` (si no,
 el build falla con un error de "repository not found" o "permission
-denied", no por un error del código). Pasos:
+denied", no por un error del código).
 
-1. Genera un **Personal Access Token** de GitHub (Settings → Developer
-   settings → Personal access tokens) con permiso de **solo lectura**
-   sobre el repositorio `ldl-packages` únicamente (un "fine-grained
-   token" limitado a ese repo, no uno con acceso a toda tu cuenta).
-2. En **cada** proyecto de Cloudflare Pages que dependa de
+**Instrucciones exactas para generar el token** (GitHub cambia la
+ubicación de estos menús de vez en cuando; esto es lo vigente ahora
+mismo):
+
+1. En GitHub: foto de perfil (arriba a la derecha) → **Settings** →
+   en el menú de la izquierda, bajar hasta **Developer settings** (casi
+   al final) → **Personal access tokens** → **Fine-grained tokens** →
+   **Generate new token**.
+2. **Resource owner**: elige tu usuario (o la organización, si
+   `ldl-packages` vive bajo una organización en vez de tu cuenta
+   personal — esto importa, ver nota abajo).
+3. **Expiration**: la que prefieras (ej. 90 días, y renuevas luego).
+4. **Repository access**: elige **"Only select repositories"** y
+   selecciona únicamente `ldl-packages`.
+5. **Permissions** → despliega **"Repository permissions"** → busca
+   **"Contents"** en la lista → cámbialo de "No access" a
+   **"Read-only"**. GitHub probablemente ya puso "Metadata:
+   Read-only" solo — déjalo, es obligatorio y no hay que tocarlo.
+6. **Generate token** → copia el valor (empieza con `github_pat_...`),
+   no lo vuelves a ver después de salir de esa pantalla.
+
+   **Nota si `ldl-packages` está bajo una organización** (no tu cuenta
+   personal): las organizaciones a veces tienen los "fine-grained
+   tokens" bloqueados por defecto hasta que un administrador los
+   aprueba (Organization settings → Personal access tokens → Settings).
+   Si después de seguir estos pasos sigue diciendo que no tienes
+   permiso, esto es lo más probable — pídele a quien administre la
+   organización que apruebe el token ahí, o que habilite "Allow access
+   via fine-grained personal access tokens".
+
+   **Alternativa más simple (menos restringida, pero más fácil de
+   acertar a la primera):** un "token clásico" en vez de uno
+   "fine-grained": Personal access tokens → **Tokens (classic)** →
+   Generate new token (classic) → marca la casilla **`repo`** completa
+   → Generate token. Este sí da acceso a TODOS tus repositorios
+   privados (no solo a `ldl-packages`), así que guárdalo con más
+   cuidado, pero es la opción con menos pasos donde equivocarse.
+
+Una vez tengas el token (de cualquiera de las dos formas):
+
+1. En **cada** proyecto de Cloudflare Pages que dependa de
    `ldl-packages` (`ldl-picadeditos` y `ldl-hub`), agrégalo como
    variable de entorno **cifrada** (Settings → Environment variables →
    tipo "Secret"), por ejemplo con el nombre `GH_TOKEN`.
-3. En esos mismos 2 proyectos, cambia el **Build command** a:
+2. En esos mismos 2 proyectos, cambia el **Build command** a:
    ```
    git config --global url."https://${GH_TOKEN}@github.com/".insteadOf "https://github.com/" && npm install && npm run build
    ```
    Esto hace que cualquier clonado de `github.com` durante `npm
    install` use el token automáticamente, sin tocar nada en el código
    del repo.
+
+Si después de esto el build sigue fallando por permisos, dime el
+mensaje de error completo que muestra el log de Cloudflare (no solo
+"aparece que no tengo permisos") — hay una diferencia entre "repository
+not found" (token sin acceso al repo correcto) y "authentication
+failed" (token mal copiado o vencido), y cada una se arregla distinto.
+Mientras tanto, dejar `ldl-packages` público (como ya hiciste) es una
+alternativa perfectamente razonable y permanente si prefieres evitarte
+este dolor de cabeza — no tiene ningún dato sensible.
 
 En cada `package.json` de `ldl-picadeditos` y `ldl-hub`, cambia:
 ```json
@@ -157,12 +202,33 @@ Cloudflare).
 **Antes de conectar el repo a Cloudflare:**
 1. Corre `migrations/0001_init.sql` en el editor SQL de Supabase (si ya
    lo hiciste mientras esperabas esta respuesta, no hace falta repetirlo).
-2. Crea el binding de Hyperdrive:
+2. Crea el binding de Hyperdrive — **ojo con cuál connection string
+   copias de Supabase** (ver "Problema conocido" justo abajo):
    ```
    wrangler hyperdrive create ldl-db --connection-string="postgres://usuario:password@host:5432/postgres"
    ```
    y reemplaza `TODO_REEMPLAZAR_CON_EL_ID_REAL` en `wrangler.toml` por
    el `id` que te devuelve.
+
+   **Problema conocido: `wrangler hyperdrive create` falla con la
+   connection string "Direct connection" de Supabase.** Por defecto esa
+   connection string (`db.<ref>.supabase.co:5432`) solo resuelve a una
+   dirección IPv6 — si la máquina donde corres `wrangler` no tiene
+   salida IPv6 (muchas no la tienen), la conexión de prueba que hace
+   Hyperdrive al crear el binding falla de entrada. La solución
+   documentada por Cloudflare/Supabase es usar la connection string del
+   **"Session pooler"** en su lugar (no la de "Transaction pooler", esa
+   tiene otras limitaciones con Hyperdrive):
+   1. En el dashboard de Supabase, botón "Connect" (arriba) → pestaña
+      **"Session pooler"** (no "Direct connection" ni "Transaction pooler").
+   2. Copia esa connection string completa — el usuario ahí se ve
+      distinto al de la conexión directa (`postgres.kjtsqoyztmspeizyeuhi`
+      en vez de solo `postgres`), es así a propósito, no te falta nada.
+   3. Úsala tal cual en el `--connection-string` del paso de arriba.
+
+   Si corriges esto y el comando TODAVÍA falla, dime el mensaje de error
+   exacto que muestra la terminal — con eso puedo revisar la causa real
+   en vez de adivinar.
 
 **Configuración del proyecto en Cloudflare (Workers, conectado por git):**
 - El `[build]` de `wrangler.toml` ya trae el comando de build
