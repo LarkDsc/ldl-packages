@@ -1,0 +1,102 @@
+---
+// src/components/CarruselProductos.astro
+//
+// Carrusel de scroll horizontal con auto-avance, drag (mouse/touch) e
+// inercia, migrado del prototipo original (ver AgentesMaestro.md, Fase 2:
+// "Sí, quiero el carrusel deslizable de vuelta"). El comportamiento vive
+// en src/scripts/carrusel.js — este componente solo genera el HTML
+// estático, incluida la duplicación de tarjetas necesaria para el loop
+// infinito (igual que el prototipo: se listan los productos dos veces
+// seguidas y el script salta de vuelta al inicio del set original
+// cuando el scroll llega a la mitad).
+interface Variante {
+  tipo: string;
+  valor: string;
+  precio_ajuste: number;
+  stock: number | null;
+}
+
+interface Producto {
+  id: string;
+  categoria: string;
+  nombre: string;
+  descripcion: string;
+  precio_base: number | null;
+  requiere_cotizacion: boolean;
+  imagenes: string[];
+  disponible: boolean;
+  variantes: Variante[];
+}
+
+interface Props {
+  productos: Producto[];
+  categoria: string;
+}
+
+const { productos, categoria } = Astro.props;
+
+// Duplicado para el loop infinito — igual que el prototipo original.
+const tarjetas = [...productos, ...productos];
+
+const formatoCOP = new Intl.NumberFormat('es-CO', {
+  style: 'currency',
+  currency: 'COP',
+  maximumFractionDigits: 0,
+});
+
+const iconoCategoria = categoria === 'closets' ? '🛋️' : '🍽️';
+---
+
+<div class="carousel-wrapper" data-carrusel>
+  <div class="carousel-track">
+    {
+      tarjetas.map((producto, indice) => (
+        <div class="carousel-card" data-carrusel-producto-id={producto.id}>
+          <div class={`carousel-card-img bg-${producto.categoria}`}>
+            {producto.imagenes[0] ? (
+              <img src={producto.imagenes[0]} alt={producto.nombre} loading="lazy" draggable="false" />
+            ) : (
+              <span role="img" aria-label={producto.nombre}>{iconoCategoria}</span>
+            )}
+          </div>
+          <div class="carousel-card-body">
+            <h4>{producto.nombre}</h4>
+            <p>{producto.descripcion}</p>
+            <div class="carousel-card-footer">
+              <span class="carousel-price">
+                {producto.requiere_cotizacion
+                  ? 'Bajo cotización'
+                  : producto.precio_base !== null && formatoCOP.format(producto.precio_base)}
+              </span>
+              {
+                !producto.requiere_cotizacion ? (
+                  <button
+                    class="btn-add"
+                    type="button"
+                    data-agregar-carrito
+                    data-producto-id={producto.id}
+                    // key único por tarjeta duplicada, ya que el id de
+                    // producto se repite (no afecta la lógica, solo evita
+                    // advertencias de Astro sobre keys duplicadas).
+                    data-indice={indice}
+                  >
+                    + Agregar
+                  </button>
+                ) : (
+                  <a class="btn-add" href={`/producto/${producto.id}`}>
+                    Cotizar
+                  </a>
+                )
+              }
+            </div>
+          </div>
+        </div>
+      ))
+    }
+  </div>
+</div>
+
+<script>
+  import '../scripts/carrusel.js';
+  import '../scripts/product-card.js';
+</script>

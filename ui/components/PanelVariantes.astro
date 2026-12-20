@@ -1,0 +1,39 @@
+---
+// src/components/PanelVariantes.astro
+//
+// Panel/ventana para elegir variantes al agregar un producto desde una
+// tarjeta (catálogo, carrusel) — ver AgentesMaestro.md, ajuste posterior
+// a subcategorías: "se dispara un menú (panel/ventana) que te obliga a
+// elegir variante para poder agregarlo al carrito. El carrito no va a
+// recibir nada si el usuario sale de la ventana sin confirmar."
+//
+// Estructura estática aquí (sin datos de producto embebidos: el
+// contenido se rellena en runtime desde src/scripts/panel-variantes.js,
+// leyendo el catálogo ya embebido en BaseLayout.astro — igual patrón que
+// carrito-ui.js/modal-pedido.js, sin duplicar la fuente de datos).
+// Se ubica de abajo hacia arriba (decisión del propietario) mediante la
+// misma animación que ya usa .cart-drawer, pero horizontal completo en
+// vez de lateral.
+---
+
+<div class="panel-variantes-overlay" id="panelVariantesOverlay">
+  <div class="panel-variantes" role="dialog" aria-modal="true" aria-labelledby="panelVariantesTitulo">
+    <div class="panel-variantes__header">
+      <h3 id="panelVariantesTitulo">Elige las opciones</h3>
+      <button class="panel-variantes__cerrar" id="panelVariantesCerrar" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="panel-variantes__cuerpo" id="panelVariantesCuerpo"></div>
+    <div class="panel-variantes__footer">
+      <p class="panel-variantes__error" id="panelVariantesError" hidden>
+        Selecciona una opción de cada categoría antes de continuar.
+      </p>
+      <button type="button" class="btn-checkout" id="panelVariantesConfirmar">
+        Agregar al carrito
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+  import '../scripts/panel-variantes.js';
+</script>

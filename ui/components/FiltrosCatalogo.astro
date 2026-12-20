@@ -1,0 +1,124 @@
+---
+// src/components/FiltrosCatalogo.astro
+//
+// Barra de filtros de catálogo (ver AgentesMaestro.md, ajuste post-Fase
+// 6: "Agregar subcategoría"). Layout acordado:
+// [botón subcategoría ▾] [barra de búsqueda] [botón búsqueda avanzada ▾]
+//
+// Los botones se generan desde datos reales (obtenerSubcategoriasPresentes,
+// obtenerValoresFiltroAvanzado) — nunca hay un botón para un valor que
+// ningún producto disponible tenga. El filtrado real (texto, subcategoría,
+// combinación AND de filtro avanzado) ocurre en el cliente vía
+// filtros-catalogo-ui.js, actuando sobre las tarjetas ya renderizadas (no
+// vuelve a pedir datos al servidor — este es un sitio estático).
+//
+// NOTA DE ARQUITECTURA (monorepo, ver Arquitectura_maestra sección 0 y 6):
+// en el sitio único original este componente recibía solo `categoria` y
+// él mismo llamaba a obtenerSubcategoriasPresentes()/obtenerValoresFiltroAvanzado()
+// desde src/lib/catalogo.js. Ahora que cada marca es su propia app con su
+// propia única categoría, ese cálculo depende de astro:content (específico
+// de cada app) y ya no puede vivir en un paquete compartido — por eso este
+// componente de packages/ui pasa a recibir el RESULTADO ya calculado como
+// props, y cada app (en su página de catálogo) es quien llama a su propio
+// src/lib/catalogo.js antes de renderizar <FiltrosCatalogo />.
+import { ETIQUETAS_SUBCATEGORIA, ETIQUETAS_CAMPO_METADATA } from 'ldl-packages/core-logic/filtros-catalogo.js';
+
+interface Props {
+  subcategoriasPresentes: string[];
+  valoresFiltroAvanzado: Record<string, string[]>;
+}
+
+const { subcategoriasPresentes, valoresFiltroAvanzado } = Astro.props;
+
+const tieneFiltroAvanzado = Object.keys(valoresFiltroAvanzado).length > 0;
+---
+
+{
+  (subcategoriasPresentes.length > 0 || tieneFiltroAvanzado) && (
+    <div class="filtros-catalogo" data-filtros-catalogo>
+      <div class="filtros-catalogo__barra">
+        {
+          subcategoriasPresentes.length > 0 && (
+            <div class="filtros-catalogo__subcategoria-wrap">
+              <button type="button" class="btn-ghost filtros-catalogo__boton-subcategoria" data-toggle-subcategorias>
+                Subcategoría
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </button>
+              <div class="filtros-catalogo__lista-subcategorias" data-lista-subcategorias hidden>
+                {
+                  subcategoriasPresentes.map((subcategoria) => (
+                    <button
+                      type="button"
+                      class="filtros-catalogo__opcion"
+                      data-filtro-subcategoria={subcategoria}
+                    >
+                      {ETIQUETAS_SUBCATEGORIA[subcategoria] ?? subcategoria}
+                    </button>
+                  ))
+                }
+              </div>
+            </div>
+          )
+        }
+
+        <div class="filtros-catalogo__busqueda">
+          <input
+            type="search"
+            placeholder="Buscar por nombre o descripción…"
+            aria-label="Buscar productos"
+            data-busqueda-texto
+          />
+        </div>
+
+        {
+          tieneFiltroAvanzado && (
+            <button type="button" class="btn-ghost filtros-catalogo__boton-avanzada" data-toggle-avanzada>
+              Búsqueda avanzada
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </button>
+          )
+        }
+      </div>
+
+      {
+        tieneFiltroAvanzado && (
+          <div class="filtros-catalogo__avanzada" data-panel-avanzada hidden>
+            {
+              Object.entries(valoresFiltroAvanzado).map(([campo, valores]) => (
+                <div class="filtros-catalogo__grupo-avanzado">
+                  <p class="filtros-catalogo__etiqueta-grupo">
+                    {ETIQUETAS_CAMPO_METADATA[campo] ?? campo}
+                  </p>
+                  <div class="filtros-catalogo__opciones-grupo">
+                    {valores.map((valor) => (
+                      <button
+                        type="button"
+                        class="filtros-catalogo__opcion"
+                        data-filtro-avanzado-campo={campo}
+                        data-filtro-avanzado-valor={valor}
+                      >
+                        {valor}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))
+            }
+          </div>
+        )
+      }
+
+      <p class="filtros-catalogo__sin-resultados" data-sin-resultados hidden>
+        No hay productos que coincidan con estos filtros.
+      </p>
+    </div>
+  )
+}
+
+<script>
+  import '../scripts/filtros-catalogo-ui.js';
+</script>

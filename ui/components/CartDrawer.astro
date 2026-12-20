@@ -1,0 +1,22 @@
+---
+// src/components/CartDrawer.astro
+// Drawer del carrito. El contenido (ítems, total) se rellena en runtime
+// desde carrito-ui.js usando textContent/creación de nodos, nunca
+// interpolación de strings en innerHTML con datos que cambian en
+// runtime (ver AgentesMaestro.md sección 1.4). La estructura estática
+// (overlay, header, contenedores vacíos) se define aquí en build time.
+---
+
+<div class="cart-overlay" id="cartOverlay"></div>
+<aside class="cart-drawer" id="cartDrawer" aria-label="Carrito de compras">
+  <div class="cart-header">
+    <h2>Tu carrito</h2>
+    <button class="cart-close" id="cartClose" aria-label="Cerrar carrito">✕</button>
+  </div>
+  <div class="cart-items" id="cartItems"></div>
+  <div class="cart-footer" id="cartFooter"></div>
+</aside>
+
+<script>
+  import '../scripts/carrito-ui.js';
+</script>

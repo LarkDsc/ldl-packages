@@ -1,0 +1,13 @@
+/* src/styles/fonts.css
+   Carga de tipografías desde Google Fonts (Cormorant Garamond + Outfit),
+   decisión de marca conservada del prototipo original — ver
+   AgentesMaestro.md, respuesta del propietario a la Fase 2: "La fuente
+   puedes conservarla".
+
+   NOTA DE SEGURIDAD (ver AgentesMaestro.md sección 1.3): cargar fuentes
+   de Google Fonts requiere agregar fonts.googleapis.com y
+   fonts.gstatic.com como excepciones explícitas en el CSP de
+   public/_headers (style-src y font-src respectivamente). Esa excepción
+   ya está documentada ahí, junto a la directiva que modifica — no la
+   dupliques ni la amplíes sin razón si tocas este archivo más adelante. */
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Outfit:wght@300;400;500;600&display=swap');

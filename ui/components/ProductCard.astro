@@ -1,0 +1,157 @@
+---
+// src/components/ProductCard.astro
+//
+// Regla de negocio de AgentesMaestro.md sección 2: si requiere_cotizacion
+// es true, NUNCA se muestra un botón de "agregar al carrito" con precio.
+// Este componente decide qué CTA mostrar según ese campo del dato, no
+// según la categoría.
+//
+// El botón "Agregar al carrito" no usa onclick inline (ver sección 1.4):
+// expone sus datos vía atributos data-* y un listener delegado en
+// product-card.js los lee y llama a window.ldlCarrito.agregar().
+interface Variante {
+  tipo: string;
+  valor: string;
+  precio_ajuste: number;
+  stock: number | null;
+}
+
+interface Producto {
+  id: string;
+  categoria: string;
+  subcategoria: string;
+  nombre: string;
+  descripcion: string;
+  precio_base: number | null;
+  precio_mayorista: number | null;
+  requiere_cotizacion: boolean;
+  imagenes: string[];
+  disponible: boolean;
+  variantes: Variante[];
+  metadata_categoria: Record<string, unknown>;
+}
+
+interface Props {
+  producto: Producto;
+  // Precio de mayorista (ver userREADME.md — picadeditos.lundelimo.store):
+  // controla qué precio se MUESTRA en esta tarjeta ('mayorista' usa
+  // precio_mayorista, cayendo a precio_base si el producto no tiene uno
+  // configurado) y si aparece el botón "+ Agregar" — en modo mayorista
+  // no existe ese botón (para no confundir con el precio real, que
+  // depende de la cantidad total en el carrito — ver pricing.js), pero
+  // toda la tarjeta sigue abriendo la página del producto igual.
+  modoPrecio?: 'minorista' | 'mayorista';
+}
+
+const { producto, modoPrecio = 'minorista' } = Astro.props;
+
+const formatoCOP = new Intl.NumberFormat('es-CO', {
+  style: 'currency',
+  currency: 'COP',
+  maximumFractionDigits: 0,
+});
+
+const iconoCategoria = producto.categoria === 'closets' ? '🛋️' : '🍽️';
+
+const precioMostrado =
+  modoPrecio === 'mayorista' && producto.precio_mayorista != null
+    ? producto.precio_mayorista
+    : producto.precio_base;
+
+const mostrarBotonAgregar = modoPrecio !== 'mayorista';
+
+// Serializa cada campo de metadata_categoria como string separado por
+// comas (arrays) o el valor tal cual (string simple), para exponerlo
+// como data-attribute leíble por filtros-catalogo-ui.js sin que ese
+// script necesite conocer la forma de metadata_categoria de antemano.
+const datosFiltroAvanzado: Record<string, string> = {};
+for (const [campo, valor] of Object.entries(producto.metadata_categoria ?? {})) {
+  if (Array.isArray(valor)) {
+    datosFiltroAvanzado[`data-meta-${campo}`] = valor.join(',');
+  } else if (typeof valor === 'string') {
+    datosFiltroAvanzado[`data-meta-${campo}`] = valor;
+  }
+}
+---
+
+<article
+  class="product-card"
+  data-tarjeta-producto
+  data-subcategoria={producto.subcategoria}
+  data-nombre-busqueda={producto.nombre.toLowerCase()}
+  data-descripcion-busqueda={producto.descripcion.toLowerCase()}
+  {...datosFiltroAvanzado}
+>
+  {
+    /* Enlace "estirado" (ver userREADME.md: "todo el recuadro de un
+       producto abre la interfaz de producto, no solo la imagen") — un
+       único <a> transparente cubre toda la tarjeta vía CSS (position:
+       absolute; inset:0). Los controles interactivos reales (botón
+       Agregar) reciben z-index por encima para seguir siendo
+       clicables sin quedar anidados dentro del enlace (un <button>
+       dentro de un <a> es HTML inválido). */
+  }
+  <a
+    href={`/producto/${producto.id}`}
+    class="product-card__enlace-estirado"
+    aria-label={producto.nombre}
+  />
+
+  <div class={`product-img bg-${producto.categoria}`}>
+    {
+      producto.imagenes[0] ? (
+        <img src={producto.imagenes[0]} alt={producto.nombre} loading="lazy" />
+      ) : (
+        <span aria-hidden="true">{iconoCategoria}</span>
+      )
+    }
+    {
+      !producto.disponible && (
+        <span class="product-badge agotado">Agotado</span>
+      )
+    }
+  </div>
+
+  <div class="product-body">
+    <p class="product-cat">{producto.categoria}</p>
+    <h3>{producto.nombre}</h3>
+    <p>{producto.descripcion}</p>
+
+    <div class="product-footer">
+      {
+        producto.requiere_cotizacion ? (
+          <span class="product-price">Bajo cotización</span>
+        ) : (
+          precioMostrado !== null && (
+            <span class="product-price">{formatoCOP.format(precioMostrado)}</span>
+          )
+        )
+      }
+
+      {
+        producto.disponible && !producto.requiere_cotizacion && mostrarBotonAgregar && (
+          <button
+            type="button"
+            class="btn-cart"
+            data-agregar-carrito
+            data-producto-id={producto.id}
+          >
+            + Agregar
+          </button>
+        )
+      }
+
+      {
+        producto.disponible && producto.requiere_cotizacion && (
+          <a href={`/producto/${producto.id}`} class="btn-cart">
+            Cotizar
+          </a>
+        )
+      }
+    </div>
+  </div>
+</article>
+
+<script>
+  import '../scripts/product-card.js';
+</script>
