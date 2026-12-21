@@ -230,6 +230,29 @@ Cloudflare).
    exacto que muestra la terminal — con eso puedo revisar la causa real
    en vez de adivinar.
 
+   
+   lundelimo@Deb13Pc:~/Escritorio/GitPages/ldl-backend$ wrangler hyperdrive create ldl-db --connection-string="postgresql://postgres.kjtsqoyztmspeizyeuhi:password@aws-1-us-east-2.pooler.supabase.com:5432/postgres"
+
+ ⛅ wrangler 4.137.0 (update available 4.176.0)
+───────────────────────────────────────────────
+▲ [WARNING] Processing wrangler.toml configuration:
+
+    - "unsafe" fields are experimental and may change or break at any time.
+
+
+🚧 Creating 'ldl-db'
+
+✘ [ERROR] A request to the Cloudflare API (/accounts/6364deb63c9d081b1f70150798468c4c/hyperdrive/configs) failed.
+
+  Invalid database credentials. Ensure the username and password are correct, that the user exists,
+  and that the user has permissions to connect. [code: 2013]
+  
+  If you think this is a bug, please open an issue at:
+  https://github.com/cloudflare/workers-sdk/issues/new/choose
+
+
+🪵  Logs were written to "/home/lundelimo/.config/.wrangler/logs/wrangler-2026-12-21_00-25-53_676.log"
+   
 **Configuración del proyecto en Cloudflare (Workers, conectado por git):**
 - El `[build]` de `wrangler.toml` ya trae el comando de build
   (`cargo install worker-build && worker-build --release`). **Esto es
