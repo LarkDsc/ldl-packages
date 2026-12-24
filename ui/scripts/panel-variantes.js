@@ -83,7 +83,7 @@ function renderizarPanel(producto) {
   if (!cuerpo) return;
 
   cuerpo.textContent = '';
-  if (titulo) titulo.textContent = `Elige las opciones — ${producto.nombre}`;
+  if (titulo) titulo.textContent = `Elige las opciones de ${producto.nombre}`;
 
   const grupos = agruparVariantesPorTipo(producto.variantes);
   grupos.forEach((grupo) => {

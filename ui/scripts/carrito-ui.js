@@ -20,6 +20,7 @@ import {
   cambiarCantidad,
   eliminarDelCarrito,
   contarItems,
+  depurarCarrito,
   formatoCOP,
 } from 'ldl-packages/core-logic/carrito.js';
 // Precio de mayorista (ver userREADME.md): el precio unitario de cada
@@ -241,6 +242,14 @@ function mostrarToast(mensaje) {
 
 document.addEventListener('DOMContentLoaded', () => {
   productos = cargarCatalogoEmbebido();
+
+  // Sin catálogo (no cargó) no se toca el carrito.
+  const guardados = leerCarrito();
+  const vigentes = productos.length ? depurarCarrito(guardados, productos) : guardados;
+  if (vigentes.length !== guardados.length) {
+    guardarCarrito(vigentes);
+    mostrarToast('Quitamos del carrito productos que cambiaron. Agrégalos de nuevo.');
+  }
   renderizarCarrito();
 
   document.getElementById('cartBtn')?.addEventListener('click', abrirCarrito);

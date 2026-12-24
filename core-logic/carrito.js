@@ -17,6 +17,7 @@
 // ese campo explícitamente antes de sumar al total.
 
 import { calcularDetalleCarrito } from './pricing.js';
+import { variantesDesdeTexto } from './variantes.js';
 
 const CLAVE_STORAGE = 'ldl_carrito';
 
@@ -34,7 +35,14 @@ export function leerCarrito() {
     if (!raw) return [];
     const datos = JSON.parse(raw);
     if (!Array.isArray(datos)) return [];
-    return datos;
+    // Lo guardado en el navegador puede venir dañado o de otra versión.
+    return datos.filter(
+      (item) =>
+        typeof item?.productoId === 'string' &&
+        Number.isInteger(item.cantidad) &&
+        item.cantidad > 0 &&
+        (item.variante === undefined || typeof item.variante === 'string')
+    );
   } catch (error) {
     console.error('No se pudo leer el carrito de localStorage:', error);
     return [];
@@ -50,6 +58,24 @@ export function guardarCarrito(items) {
     console.error('No se pudo guardar el carrito en localStorage:', error);
     return false;
   }
+}
+
+/**
+ * Quita lo que ya no se puede pedir: productos borrados o agotados, y
+ * opciones que cambiaron, se agotaron o nunca se eligieron. El servidor
+ * rechazaría el pedido completo si llegaran, y sin esto quedaban en el
+ * contador sin poder quitarse.
+ */
+export function depurarCarrito(items, productos) {
+  return items.filter((item) => {
+    const producto = productos.find((p) => p.id === item.productoId);
+    if (!producto || producto.disponible === false) return false;
+    if (item.variante) {
+      const elegidas = variantesDesdeTexto(producto, item.variante);
+      return elegidas !== null && !elegidas.some((v) => v.stock === 0);
+    }
+    return producto.requiere_cotizacion || !(producto.variantes ?? []).length;
+  });
 }
 
 /** Agrega una unidad de un producto (o lo crea con cantidad 1 si no existía). */

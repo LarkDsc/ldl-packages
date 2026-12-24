@@ -96,45 +96,42 @@ export function calcularAjustePrecioVariantes(producto, seleccionActual) {
 }
 
 /**
- * BUG CORREGIDO (ver AgentesMaestro.md, reporte del propietario:
- * "precio_ajuste no afecta el total del carrito"). Una vez un producto
- * entra al carrito, ya no tenemos el Map de selección original — solo
- * el texto ya formateado por construirTextoVariante(), ej.
- * "talla: M, color: blanco". El código de carrito.js/modal-pedido.js/
- * carrito-ui.js intentaba buscar una variante cuyo `valor` fuera IGUAL
- * a ese texto completo, que nunca existe así en el array `variantes`
- * (solo existen "M" y "blanco" por separado) — el ajuste terminaba
- * siempre en 0 para productos con más de un tipo de variante.
+ * Variantes que nombra el texto guardado en el carrito ("talla: M, color:
+ * blanco"), o null si ya no coincide exactamente con las del producto
+ * (falta un tipo, sobra uno o alguna opción dejó de existir).
  *
- * Esta función recibe el texto ya guardado y encuentra, para cada
- * opción de variante del producto, si su `valor` aparece mencionado en
- * ese texto — sumando su precio_ajuste si es así. No se re-parsea el
- * formato "tipo: valor" con una expresión regular frágil: en cambio, se
- * compara cada valor real conocido contra el texto, que es más robusto
- * ante cambios de formato futuros.
+ * Se comparan las variantes reales contra el texto, en vez de cortarlo por
+ * comas, porque un valor puede llevar comas ("queso, jamón"). Es la misma
+ * regla que aplica backend/src/pricing.rs: si cambia aquí, cambia allá.
  */
-export function calcularAjusteDesdeTextoVariante(producto, textoVariante) {
-  if (!textoVariante) return 0;
-  const grupos = agruparVariantesPorTipo(producto.variantes);
-  let total = 0;
-  for (const grupo of grupos) {
-    for (const opcion of grupo.opciones) {
-      // Se compara como "segmento delimitado" (precedido de ": " y
-      // seguido de "," o fin de texto) para evitar falsos positivos si
-      // un valor de variante fuera substring de otro (ej. "S" dentro de
-      // "S2" si existiera).
-      const patron = new RegExp(`:\\s*${escaparRegExp(opcion.valor)}\\s*(,|$)`);
-      if (patron.test(textoVariante)) {
-        total += opcion.precio_ajuste;
-        break; // ya sumado este grupo, no seguir revisando otras opciones del mismo tipo
+export function variantesDesdeTexto(producto, textoVariante) {
+  const variantes = producto.variantes ?? [];
+  const buscar = (resto, elegidas) => {
+    for (const variante of variantes) {
+      if (elegidas.some((e) => e.tipo === variante.tipo)) continue;
+      const prefijo = `${variante.tipo}: ${variante.valor}`;
+      if (!resto.startsWith(prefijo)) continue;
+      const sigue = resto.slice(prefijo.length);
+      const lista = [...elegidas, variante];
+      if (sigue === '') return lista;
+      if (sigue.startsWith(', ')) {
+        const completa = buscar(sigue.slice(2), lista);
+        if (completa) return completa;
       }
     }
-  }
-  return total;
+    return null;
+  };
+
+  const elegidas = buscar(String(textoVariante ?? ''), []);
+  const tipos = new Set(variantes.map((v) => v.tipo));
+  return elegidas && elegidas.length === tipos.size ? elegidas : null;
 }
 
-function escaparRegExp(texto) {
-  return texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Suma de precio_ajuste de las opciones nombradas en el texto del carrito. */
+export function calcularAjusteDesdeTextoVariante(producto, textoVariante) {
+  if (!textoVariante) return 0;
+  const elegidas = variantesDesdeTexto(producto, textoVariante) ?? [];
+  return elegidas.reduce((total, v) => total + v.precio_ajuste, 0);
 }
 
 /**

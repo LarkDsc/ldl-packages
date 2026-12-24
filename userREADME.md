@@ -6,6 +6,140 @@ mi cuenta** (con su razón) están en `Decisiones.md`, no aquí.
 
 ---
 
+## Seguridad: qué hacer ahora (en este orden)
+
+### Subir los archivos
+
+Sube los repositorios **en este orden**, esperando que cada despliegue
+termine. Así la tienda nueva ya pide el sabor cuando el servidor nuevo
+empiece a exigirlo.
+
+1. `ldl-packages`
+2. `ldl-picadeditos`
+3. `ldl-backend`
+4. `ldl-hub`
+
+Después del paso 2, entra a la tienda y toca **"+ Agregar"** en Deditos:
+debe abrirse la ventana de sabores. Si no se abre, Cloudflare usó el
+`ldl-packages` anterior: borra `package-lock.json` en `ldl-picadeditos` (si
+existe) y vuelve a desplegar.
+
+### En Supabase
+
+5. **Cierra el registro.** En Authentication, en la configuración general de
+   inicio de sesión, apaga **"Allow new users to sign up"**. Tu cuenta ya
+   existe y sigues entrando igual.
+6. En **SQL Editor**, comprueba que las tablas estén cerradas (todas deben
+   decir `true`) y que no haya administradores que no conozcas:
+
+   ```sql
+   select tablename, rowsecurity from pg_tables where schemaname = 'public';
+   select a.categoria, u.email from administradores a
+     join auth.users u on u.id = a.supabase_uid;
+   ```
+
+7. **Pedidos abiertos sin sabor.** Por el fallo de la ventana de sabores,
+   puede haber pedidos hechos desde el catálogo sin él. Confírmalo por
+   WhatsApp con estos clientes:
+
+   ```sql
+   select p.creado_en, p.nombre_cliente, p.telefono_cliente, i.nombre_producto_capturado
+   from pedido_items i join pedidos p on p.id = i.pedido_id
+   where i.variante_texto is null
+     and p.estado not in ('entregado', 'cancelado')
+     and exists (select 1 from producto_variantes v where v.producto_id = i.producto_id)
+   order by p.creado_en desc;
+   ```
+
+### En Cloudflare (carpeta `ldl-backend`)
+
+8. `npx wrangler secret list`
+   - Si aparece `SUPABASE_JWT_SECRET`, bórralo con
+     `npx wrangler secret delete SUPABASE_JWT_SECRET`, cierra sesión en el
+     panel y vuelve a entrar. Si ya no te deja, vuelve a ponerlo (tu
+     proyecto aún firma con la clave antigua).
+   - Si aparece `META_TEST_EVENT_CODE` y ya terminaste de probar, bórralo.
+9. Confirma que Hyperdrive no guarde consultas en caché (el ID está en tu
+   `wrangler.toml`):
+
+   ```
+   npx wrangler hyperdrive update TU_ID --caching-disabled
+   ```
+
+10. **Recomendado, no urgente.** En tu `wrangler.toml`, cambia el bloque
+    `[[unsafe.bindings]]` del límite de pedidos por este, que es el formato
+    actual de Cloudflare:
+
+    ```toml
+    [[ratelimits]]
+    name = "PEDIDOS_RATE_LIMITER"
+    namespace_id = "1001"
+
+      [ratelimits.simple]
+      limit = 10
+      period = 60
+    ```
+
+### En GitHub
+
+11. Si creaste un **token clásico** con la casilla `repo`, revócalo: permite
+    modificar todos tus repositorios. Usa uno "fine-grained" de solo lectura
+    (sección 2.0). Si `ldl-packages` sigue público, no necesitas token:
+    revócalo, borra `GH_TOKEN` en Cloudflare y deja el Build command en
+    `npm run build`.
+
+### Una decisión tuya
+
+12. ¿Quieres un captcha invisible (Cloudflare Turnstile, gratuito) en el
+    formulario? Hoy alguien puede enviar pedidos falsos; el límite de 10 por
+    minuto solo frena lo más simple.
+
+---
+
+## 0. Anuncios de Meta: qué hacer (en este orden)
+
+1. **Primero la base de datos.** En Supabase → SQL Editor, ejecuta
+   `ldl-backend/migrations/0003_meta.sql`. Si despliegas antes el backend,
+   los pedidos nuevos no se guardarán.
+2. Copia los archivos en `ldl-backend` y haz commit y push. Cuando termine,
+   haz lo mismo en `ldl-picadeditos` y `ldl-hub`.
+3. **Token de Meta** (generarlo te toca a ti): Administrador de eventos → tu
+   píxel → Configuración → API de conversiones → Generar token de acceso.
+   En la carpeta `ldl-backend`:
+
+   ```
+   npx wrangler secret put META_CAPI_TOKEN
+   ```
+
+4. **Probar.** En Administrador de eventos → Probar eventos, copia el código
+   y ejecuta `npx wrangler secret put META_TEST_EVENT_CODE`. Haz **un**
+   pedido de prueba (debe llegar `Lead`) y márcalo Entregado (debe llegar
+   `Purchase`). Ese pedido sí cuenta en Meta. Al terminar:
+
+   ```
+   npx wrangler secret delete META_TEST_EVENT_CODE
+   ```
+
+5. **En cada anuncio**, en "Parámetros de URL", pon
+   `utm_source=meta&utm_medium=paid`, y usa como destino
+   `https://picadeditos.lundelimo.store` directamente (si pasa por
+   lundelimo.store, la etiqueta se pierde).
+
+**Ten en cuenta:**
+
+- Marca "Entregado" solo cuando de verdad se entregó: una compra enviada a
+  Meta no se puede anular.
+- Si alguna campaña optimiza por "Compra", ahora recibirá menos eventos y
+  más tarde. Con pocas ventas conviene optimizar por "Cliente potencial"
+  (`Lead`).
+- Ventas por origen, en Supabase: `select * from ventas_por_origen;`
+- Entregas que no llegaron a Meta:
+  `select id, total from pedidos where estado = 'entregado' and meta_compra_enviada_en is null;`
+  Para reintentar, cambia el pedido a Confirmado y otra vez a Entregado. El
+  motivo del fallo aparece en `npx wrangler tail`, en las líneas `Meta:`.
+
+---
+
 ## 1. Qué cambió desde el zip anterior
 
 - `packages/core-logic` y `packages/ui` se fusionaron en un solo
@@ -65,15 +199,10 @@ mismo):
    organización que apruebe el token ahí, o que habilite "Allow access
    via fine-grained personal access tokens".
 
-   **Alternativa más simple (menos restringida, pero más fácil de
-   acertar a la primera):** un "token clásico" en vez de uno
-   "fine-grained": Personal access tokens → **Tokens (classic)** →
-   Generate new token (classic) → marca la casilla **`repo`** completa
-   → Generate token. Este sí da acceso a TODOS tus repositorios
-   privados (no solo a `ldl-packages`), así que guárdalo con más
-   cuidado, pero es la opción con menos pasos donde equivocarse.
+   No uses un "token clásico" con la casilla `repo`: da permiso para
+   modificar **todos** tus repositorios privados.
 
-Una vez tengas el token (de cualquiera de las dos formas):
+Una vez tengas el token:
 
 1. En **cada** proyecto de Cloudflare Pages que dependa de
    `ldl-packages` (`ldl-picadeditos` y `ldl-hub`), agrégalo como
@@ -230,20 +359,24 @@ Cloudflare).
    exacto que muestra la terminal — con eso puedo revisar la causa real
    en vez de adivinar.
 
-   
 **Configuración del proyecto en Cloudflare (Workers, conectado por git):**
-- El `[build]` de `wrangler.toml` ya trae el comando de build
-  (`cargo install worker-build && worker-build --release`). **Esto es
-  lo único de toda la entrega que no pude probar de verdad** (no tengo
-  cuenta de Cloudflare en este chat para confirmar que su imagen de
-  build trae Rust/wasm32 de fábrica). Si falla por no encontrar `cargo`,
-  dímelo con el error exacto.
-  
+- **Confirmado con tu propio log de build**: la imagen de "Workers
+  Builds" de Cloudflare NO trae Rust instalado de fábrica
+  (`cargo: not found`). Por eso el `[build]` de `wrangler.toml` ahora
+  corre `sh build.sh` en vez del comando anterior — ese script instala
+  un toolchain mínimo de Rust con `rustup` automáticamente SOLO si
+  `cargo` no está ya disponible, y de ahí sigue igual que antes. No
+  tienes que hacer nada manual en el dashboard de Cloudflare para esto,
+  solo asegúrate de que el repo tenga el `build.sh` nuevo.
 - Bindings: Hyperdrive `DB` (del paso 2) y rate limiting
   `PEDIDOS_RATE_LIMITER` (ya en `wrangler.toml`; si Cloudflare no lo
   reconoce solo al conectar por git, créalo desde el dashboard con el
   mismo nombre).
-- Secreto `META_CAPI_TOKEN` (opcional, puede quedar vacío).
+- Secreto `META_CAPI_TOKEN` (ver sección 0; sin él no se reporta nada a Meta
+  desde el servidor).
+- **Secreto `SUPABASE_JWT_SECRET`**: solo hace falta si tu proyecto de
+  Supabase todavía firma con la clave antigua (HS256). Si no, no lo pongas
+  (ver el paso 8 de la sección de seguridad).
 - Dominio: `api.lundelimo.store` (confirmado) — configúralo en Workers
   → tu proyecto → Settings → Domains & Routes.
 
@@ -251,27 +384,28 @@ Cloudflare).
 
 ## 3. Preguntas que siguen abiertas
 
-1. **Confirmar el flujo de login sin contraseña una vez tengas Supabase
-   configurado** (sección 2.3): no lo pude probar contra un proyecto
-   real. Si algo no funciona a la primera (el código no llega, Google
-   no redirige bien), dime el error exacto y lo reviso.
-2. **¿Necesitas también poder editar las imágenes de una variante
-   puntual** (el panel ya deja poner imágenes al crear el PRODUCTO, pero
-   no hay un campo para las imágenes propias de cada variante — por
-   ejemplo, una foto distinta por cada color), **o con las imágenes del
-   producto alcanza por ahora?**
+1. ¿Tienes campañas activas que optimicen por "Compra"? Si es así, revisa la
+   nota de la sección 0.
 
 ---
 
 ## 4. Qué falta (no son preguntas, son pendientes conocidos)
 
-- Desplegar el backend de verdad y probarlo contra Supabase (sección 2.4).
-- Correr las pruebas de `backend/src/pricing.rs` y `backend/src/fletes.rs`
-  (no se pudieron ejecutar en este entorno, requieren el runtime wasm).
-- Documentación OpenAPI del backend (se dejó fuera por tiempo).
-- Revisión legal del aviso de privacidad.
-- Probar de punta a punta el login por OTP/Google del panel contra un
-  Supabase real (ver pregunta 1).
-  
-  
-  https://res.cloudinary.com/yyrgfbnu/image/upload/v1797830647/IMG_20260711_154942_762_kvexne_1_p3fzxx.jpg
+- Revisión legal del aviso de privacidad, que ahora detalla lo que se envía a
+  Meta.
+- Documentación OpenAPI del backend.
+- El CSP del hub ignora los estilos en línea de la portada y de privacidad.
+
+---
+
+## 5. Por qué "picadas" aparece en categoría
+
+Nada del backend, el panel ni el esquema de la base de datos está
+"fijado" a picadas — es genérico para cualquier categoría futura
+(`ropa`, `closets`, lo que sea). "Picadas" aparece hoy simplemente
+porque es la única categoría que existe todavía (la única fila en
+`administradores`, el único valor real en la tabla `productos`). El
+selector de categoría del panel, y ahora también el selector de
+categoría al crear un producto nuevo (ver `Decisiones.md` #49), ya
+leen esa lista dinámicamente — el día que exista una segunda categoría
+con su propio administrador, aparecerá ahí sola, sin tocar código.
